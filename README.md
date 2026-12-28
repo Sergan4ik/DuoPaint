@@ -2,6 +2,8 @@
 
 A shared drawing canvas hosted on Windows or macOS. Browsers can draw simultaneously with independent tools, zoom, and pan. All fonts, icons, code, and QR generation are local.
 
+![DuoPaint on desktop with a shared lighthouse drawing, an iPad cursor, three canvas tabs and the Images panel](docs/media/desktop.png)
+
 ## Quick start from source
 
 Install Node.js 20.12 or newer on the computer that will host your board. In a terminal, run
@@ -44,7 +46,13 @@ Each host has its own drawings. Mac data lives in `~/Library/Application Support
 
 New browsers need approval before seeing any drawings. The host can decline a request or remove a connected device to revoke its access. Each browser remembers its own approval across restarts. A Home Screen app may need approval separately from Safari. If the PC address stays the same, the plain LAN URL works without an invite fragment. Use a trusted network because local HTTP is unencrypted. To revoke all approvals, stop DuoPaint, move data/approved.json out of the folder and start again.
 
-## Follow a participant
+## Draw together
+
+Open the same canvas tab on two devices. Each person can choose a brush and color, and both can see each other's strokes as they draw.
+
+![Two simultaneous cursors draw gulls above the lighthouse and yellow rays around the sun](docs/media/draw-together.gif)
+
+### Follow a participant
 
 Tap the online count, then **Follow** beside the host or any connected participant. Your view tracks their active tab, pan and zoom. The visible area fits your screen even if the aspect ratios differ. Only the DuoPaint canvas is shared.
 
@@ -61,11 +69,19 @@ You can keep drawing. If the other person moves or changes tabs during your stro
 
 Open **Images** on the right. Click a thumbnail to paste into the active canvas, then move or resize it and choose **Place**. Escape cancels. Use **×** on a thumbnail to remove it, or **Clear** to empty the panel. On narrow screens the images button opens the panel.
 
+![A sailboat from the Images panel is resized with a corner handle, moved onto the water and placed on the shared canvas](docs/media/place-image.gif)
+
 On the computer hosting DuoPaint, **Auto-capture** listens for new clipboard images while the local DuoPaint page is connected, even in the background. Use **Win + Shift + S** on Windows or **Control + Shift + Command + 4** on Mac. Screenshots saved only as files can be imported with the image button. Turn off **Auto-capture** to pause listening. Hiding the panel keeps it running.
 
 Each browser tab keeps up to 20 recent images (32 MiB) across all its canvases. Refreshing or closing that browser tab clears its list. Only placed images enter the shared drawing. Guests, including iPad users, see images they paste into DuoPaint and selections they copy there. They never receive the host clipboard feed.
 
 ## Draw
+
+<p align="center">
+  <img src="docs/media/phone.png" width="31%" alt="Phone layout with the four drawing tools and swipeable color palette">
+  <img src="docs/media/tools.png" width="31%" alt="More tools open on a phone, showing shapes, color tools and image actions">
+  <img src="docs/media/night.png" width="31%" alt="Night theme with separate outline and fill controls for drawing shapes">
+</p>
 
 - Tap the expand icon at the top right or press **V** to hide the controls. The canvas stays in place. Use the same button again or press Escape to bring the controls back.
 - On a phone, the left toolbar keeps Brush, Chisel marker, Eraser and Select within reach. Tap **More tools** (three dots) for shapes, Fill, Picker, Pan, Import, Paste and Clear. When one of these tools is selected, its icon replaces the dots. Tap it to reopen the menu.
