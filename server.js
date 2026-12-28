@@ -32,6 +32,20 @@ if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile,crypto.randomBytes(18).toS
 const key = fs.readFileSync(keyFile,'utf8').trim();
 const link = lan ? 'http://' + lan.address + ':' + port + '/' : null;
 const journal = path.join(data,'board.jsonl');
+// Workspace appearance belongs to this host, independently of any canvas.
+const themePath=path.join(data,'theme.txt');
+const validTheme=value=>value==='day' || value==='night';
+let roomTheme=fs.existsSync(themePath)?fs.readFileSync(themePath,'utf8').trim():null;
+function setRoomTheme(ws,value) {
+    if (!ws.local || !validTheme(value) || roomTheme===value) return;
+    roomTheme=value;
+    try { fs.writeFileSync(themePath,value); }
+    catch (e) {
+        console.error(e);
+        send(ws,{type:'themeWarning',message:'The theme could not be saved for the next restart.'});
+    }
+    broadcast({type:'theme',value});
+}
 const canvases = new Map();
 function newCanvas(id,name) {
     canvases.set(id,{id,name,archived:false,board:[],redo:new Map(),ids:new Map()});
@@ -74,9 +88,11 @@ const files = new Map();
 for (const [url,file,type] of [
     ['/','public/index.html','text/html; charset=utf-8'],
     ['/app.js','public/app.js','text/javascript; charset=utf-8'],
+    ['/renderer.js','public/renderer.js','text/javascript; charset=utf-8'],
     ['/selection.js','public/selection.js','text/javascript; charset=utf-8'],
     ['/history.js','public/history.js','text/javascript; charset=utf-8'],
     ['/history.css','public/history.css','text/css'],
+    ['/workspace.css','public/workspace.css','text/css'],
     ['/participants.js','public/participants.js','text/javascript; charset=utf-8'],
     ['/participants.css','public/participants.css','text/css'],
     ['/style.css','public/style.css','text/css'],
@@ -238,8 +254,12 @@ const shape = tool => ['line','rect','ellipse'].includes(tool);
 function enter(ws,m) {
     ws.owner=m.owner;
     ws.hasTabs=m.tabs===true;
+    // On first use, adopt the existing desktop preference. Later host tabs
+    // receive the current theme without replacing it with a stale preference.
+    if (ws.local && !validTheme(roomTheme) && validTheme(m.theme)) setRoomTheme(ws,m.theme);
+    else send(ws,{type:'theme',value:validTheme(roomTheme)?roomTheme:'day'});
     const requested=canvases.get(m.canvas);
-    const desktop=[...wss.clients].find(p=>p.local && p.canvas);
+    const desktop=[...wss.clients].find(p=>p.local && p.device!=='AI' && p.canvas);
     const first=[...canvases.values()].find(c=>!c.archived);
     const initial=requested && !requested.archived ? requested : (ws.hasTabs && desktop?.canvas) || first;
     send(ws,catalog());
@@ -270,12 +290,14 @@ function receive(ws,m) {
     if (ws.blocked || ws.waiting) return;
     if (!ws.owner) {
         if (m.type!=='join' || !token(m.owner)) return ws.close();
-        ws.device=['iPad','Tablet','Desktop','Mac','Phone'].includes(m.device) ? m.device : 'Guest';
+        ws.device=ws.local && m.device==='AI' ? 'AI' :
+            ['iPad','Tablet','Desktop','Mac','Phone'].includes(m.device) ? m.device : 'Guest';
         ws.hasView=m.view===true && m.tabs===true;
         ws.hasSelection=m.selection===true;
         return admission.join(ws,m);
     }
     if (m.type==='admission') return admission.decide(ws,m);
+    if (m.type==='theme') return setRoomTheme(ws,m.value);
     if (m.type==='capture') return capture.subscribe(ws,m.enabled===true);
     if (m.type==='follow' && ws.hasView) return follow(ws,m.target);
     if (ws.hasTabs && ['switch','create','rename','archive','restore'].includes(m.type)) return manage(ws,m);

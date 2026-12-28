@@ -319,7 +319,7 @@ async function test(){
             Math.abs(zoom-Math.min(innerWidth/v.w,innerHeight/v.h))<.00001 && ready && !switching,view);
     };
     const followOther=async p=>{
-        if (!await p.isVisible('#participants')) await p.click('#showPeople');
+        if (await p.getAttribute('#showPeople','aria-expanded')==='false') await p.click('#showPeople');
         await p.click('[data-action="follow"]');
     };
     await b.locator('#showPeople').tap();
@@ -366,7 +366,7 @@ async function test(){
     await a.waitForFunction(()=>people.length===2);
     await followOther(a); await a.waitForSelector('#following');
     console.log('Guest and host follow, view fit, pan, zoom, tab changes, stroke safety, manual stop and cycle guard OK');
-    if (!await a.isVisible('#participants')) await a.click('#showPeople');
+    if (await a.getAttribute('#showPeople','aria-expanded')==='false') await a.click('#showPeople');
     await a.locator('#participants').screenshot({path:path.join(dir,'connected.png')});
     assert.equal(await a.locator('#connected .member').count(),2);
     await a.click('[data-action="remove"]');
@@ -589,7 +589,7 @@ async function test(){
     await b.locator('#openImages').tap();
     await b.locator('.pasteThumb').tap();
     await b.waitForSelector('#placeArea');
-    assert(await b.locator('#imagePanel').isHidden());
+    await b.waitForSelector('#imagePanel',{state:'hidden'});
     await b.locator('#dismissArea').tap();
     console.log('Private clipboard stream, host controls, history, deduplication, one-click paste, placement sync and touch OK');
     await testSPen(a,lan);
@@ -601,11 +601,34 @@ async function testShapes(a,b) {
     await a.click('#addTab');
     await a.waitForFunction(old=>ready && !switching && canvasID!==old,old);
     const tab=await a.evaluate(()=>currentTab());
+    // Theme changes reach different canvases and only host connections can publish them.
+    const themeIs=(page,value)=>page.waitForFunction(value=>ready && hostTheme===value &&
+        document.documentElement.classList.contains('night')===(value==='night'),value);
+    await a.click('#theme');
+    await themeIs(b,'night');
+    await b.evaluate(()=>send({type:'theme',value:'day'}));
+    await b.reload();
+    await themeIs(b,'night');
+    assert.equal(await a.getAttribute('#theme','aria-pressed'),'true');
+    await b.locator('#theme').tap();
+    assert.equal(await b.isChecked('#matchHost'),false);
+    await b.reload();
+    await b.waitForFunction(()=>ready && hostTheme==='night' && !document.documentElement.classList.contains('night'));
+    await a.click('#theme');
+    await b.waitForFunction(()=>hostTheme==='day');
+    await a.click('#theme');
+    await b.waitForFunction(()=>hostTheme==='night');
+    assert.equal(await b.getAttribute('#theme','aria-pressed'),'false');
+    await b.locator('#showPeople').tap();
+    await b.locator('#matchHost').check();
+    await themeIs(b,'night');
+    await b.locator('#hidePeople').tap();
+    await stop(); await b.waitForSelector('#status:not(.online)');
+    await launch();
+    await Promise.all([themeIs(a,'night'),themeIs(b,'night')]);
+    console.log('Host theme sync, guest permissions, local override, resync, reload and restart OK');
     await b.getByRole('tab',{name:tab.name,exact:true}).click();
     await b.waitForFunction(id=>ready && !switching && canvasID===id,tab.id);
-    await a.click('#theme');
-    assert.equal(await a.getAttribute('#theme','aria-pressed'),'true');
-    assert.equal(await b.getAttribute('#theme','aria-pressed'),'false');
     await a.reload();
     await a.waitForSelector('html.night #status.online');
     await a.click('[data-tool=rect]');
@@ -641,6 +664,7 @@ async function testShapes(a,b) {
     },png);
     assert.deepEqual(samples,[[255,255,255,255],[33,183,125,255],[54,92,255,255]]);
     await a.keyboard.press('n'); assert.equal(await a.getAttribute('#theme','aria-pressed'),'false');
+    await themeIs(b,'day');
     await b.locator('#theme').tap();
     await b.locator('[data-tool=ellipse]').tap();
     await b.locator('[data-mode=both]').tap();
@@ -648,13 +672,19 @@ async function testShapes(a,b) {
         await b.setViewportSize({width,height});
         await b.waitForFunction(width=>innerWidth===width,width);
         await b.waitForFunction(()=>document.querySelector('[data-mode=both]').getAttribute('aria-pressed')==='true');
+        await b.waitForFunction(()=>getComputedStyle($('shapeOptions')).opacity==='1' &&
+            (!compact.matches || getComputedStyle($('extraTools')).visibility==='hidden'));
+        await b.waitForFunction(()=>{
+            const row=$('tabs').getBoundingClientRect(), tab=$('tabs').querySelector('.active').getBoundingClientRect();
+            return tab.left>=row.left-1 && tab.right<=row.right+1;
+        });
         await b.screenshot({path:path.join(dir,'shapes-'+width+'.png'),scale:'css'});
         assert(await b.evaluate(()=>[...document.querySelectorAll('#shapeOptions button,#shapeColor,#theme,#picker')].every(el=>{
             const r=el.getBoundingClientRect();
             return r.width>=16 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
         })));
     }
-    console.log('Per-device night theme, shape modes, live preview, fill colors, undo/redo, replay, mobile and PNG pixels OK');
+    console.log('Night theme, shape modes, live preview, fill colors, undo/redo, replay, mobile and PNG pixels OK');
 }
 async function testSPen(desktop,lan) {
     const phone=await pc.newPage({viewport:{width:412,height:830},deviceScaleFactor:3,
@@ -667,9 +697,48 @@ async function testSPen(desktop,lan) {
     await phone.waitForSelector('#accessCode');
     await desktop.click('[data-action="approve"]');
     await phone.waitForSelector('#status.online');
+    await phone.waitForFunction(()=>{
+        const row=$('tabs').getBoundingClientRect(), selected=$('tabs').querySelector('.active').getBoundingClientRect();
+        return selected.left>=row.left-1 && selected.right<=row.right+1;
+    });
     await phone.screenshot({path:path.join(dir,'phone.png'),scale:'css'});
-    // Chromium synthesizes pen input through the normal pointer event path.
     const client=await phone.context().newCDPSession(phone);
+    const tap=selector=>phone.locator(selector).tap();
+    const swipe=async(selector,start,end)=>{
+        const {x,y,width,height}=await phone.locator(selector).boundingBox();
+        const touch=(type,t)=>client.send('Input.dispatchTouchEvent',{
+            type,touchPoints:type==='touchEnd'?[]:[{x:x+width*t,y:y+height/2,id:2}]
+        });
+        await touch('touchStart',start);
+        for(let i=1;i<=8;i++) await touch('touchMove',start+(end-start)*i/8);
+        await touch('touchEnd',end);
+    };
+    const reachable=selector=>phone.evaluate(selector=>[...document.querySelectorAll(selector)].every(el=>{
+        const r=el.getBoundingClientRect();
+        return r.width>0 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }),selector);
+    await tap('#moreTools');
+    await phone.waitForFunction(()=>getComputedStyle($('extraTools')).opacity==='1');
+    assert(await reachable('#extraTools button'));
+    await phone.screenshot({path:path.join(dir,'more-tools.png'),scale:'css'});
+    await phone.touchscreen.tap(345,290);
+    await phone.waitForSelector('#extraTools',{state:'hidden'});
+    assert(await phone.evaluate(()=>!draft && !ops.length));
+    await tap('#moreTools'); await tap('[data-tool=rect]');
+    await tap('[data-mode=both]');
+    assert(await phone.evaluate(()=>tool==='rect' && $('extraTools').inert));
+    await tap('[data-tool=brush]');
+    await swipe('#size',.14,.86);
+    assert(await phone.evaluate(()=>sizes.brush>46));
+    await phone.locator('#size').fill('6');
+    await swipe('#colors',.9,.12);
+    await phone.waitForFunction(()=>$('colors').scrollLeft>40);
+    assert(await phone.evaluate(()=>color==='#202838'));
+    await phone.locator('#colors button').last().tap();
+    assert(await phone.evaluate(()=>color==='#ee64ac'));
+    await phone.locator('#colors button').first().tap();
+    assert(await phone.evaluate(()=>color==='#202838'));
+    // Chromium synthesizes pen input through the normal pointer event path.
     const pen=(type,x,buttons,force,tiltX=0,tiltY=0)=>client.send('Input.dispatchMouseEvent',{
         type,x,y:415,pointerType:'pen',button:type==='mouseMoved'?'none':'left',buttons,force,tiltX,tiltY
     });
@@ -684,6 +753,13 @@ async function testSPen(desktop,lan) {
     await count(desktop,1);
     const points=await desktop.evaluate(()=>visible().at(-1).points);
     assert(points[0][2]<points.at(-1)[2]);
+    await tap('#focusMode');
+    await phone.waitForSelector('#tools',{state:'hidden'});
+    assert(await phone.evaluate(()=>document.elementFromPoint(32,415)===paper));
+    await phone.screenshot({path:path.join(dir,'focus.png'),scale:'css'});
+    await tap('#focusMode');
+    await phone.waitForFunction(()=>getComputedStyle($('tools')).opacity==='1');
+    assert(await phone.evaluate(()=>visible().length===1 && tool==='brush' && penOnly));
     await phone.locator('[data-tool=chisel]').tap();
     await pen('mousePressed',155,1,.8,45,0);
     await pen('mouseMoved',261,1,.7,0,44);
@@ -717,10 +793,12 @@ async function testSPen(desktop,lan) {
         [['brush',5],['eraser',3],['brush',5]]);
     await phone.setViewportSize({width:830,height:375});
     await phone.waitForFunction(()=>innerWidth===830);
-    assert(await phone.evaluate(()=>[...document.querySelectorAll('nav button, #colors button, .zoom button')].every(el=>{
-        const r=el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-    })));
+    assert(await reachable('nav>button, .zoom button, #size, #picker, #focusMode, #openImages'));
+    await tap('#moreTools');
+    await phone.waitForFunction(()=>getComputedStyle($('extraTools')).opacity==='1');
+    assert(await reachable('#extraTools button'));
+    await tap('#moreTools');
+    await phone.waitForSelector('#extraTools',{state:'hidden'});
     await phone.screenshot({path:path.join(dir,'phone-wide.png'),scale:'css'});
     await phone.close();
     console.log('Android phone emulation: S Pen pressure, hover, tilt, palm protection and side eraser OK');

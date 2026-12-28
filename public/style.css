@@ -68,7 +68,7 @@ dialog{border:none;border-radius:19px;padding:25px;width:355px;color:inherit;box
 dialog::backdrop{background:#19203044}
 dialog div{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}
 dialog button{width:auto;padding:0 14px}
-#confirm{background:#d84343;color:white}
+#confirm{background:#c7353f;color:white}
 #toast{position:fixed;top:calc(var(--top) + 73px);left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:11px 17px;border-radius:12px;z-index:10;pointer-events:none}
 @media(max-width:1180px){:root{--gap:14px}.palette{left:var(--gap);transform:none}}
 @media(max-width:940px){.palette{gap:7px;padding:10px 13px}#colors{gap:10px}#colors button,#custom{height:23px;width:23px}input[type=range]{width:75px}#sample{display:none}.zoom button{width:32px}.zoom i{margin:0 3px}}

@@ -8,9 +8,11 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/participants.css">
 <link rel="stylesheet" href="/history.css">
+<link rel="stylesheet" href="/workspace.css">
 <script defer src="/history.js"></script>
 <script defer src="/participants.js"></script>
 <script defer src="/selection.js"></script>
+<script defer src="/renderer.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
@@ -56,6 +58,7 @@
         <button id="export" data-icon="download" title="Export drawing as PNG" class="primary"><span>Export</span></button>
     </div>
 </header>
+<button id="focusMode" class="tile" data-icon="maximize" title="Hide controls (V)" aria-pressed="false"></button>
 <button id="openImages" class="tile" data-icon="images" title="Show image history" aria-controls="imagePanel" hidden><b id="imageBadge" hidden></b></button>
 <aside id="imagePanel" class="tile" aria-label="Image history" hidden>
     <div class="imageHeader">
@@ -81,6 +84,10 @@
     </div>
     <h3 id="onlineHeading">Connected</h3>
     <div id="connected"></div>
+    <label id="themePreference" hidden>
+        <input id="matchHost" type="checkbox" checked>
+        Match host theme
+    </label>
 </section>
 <section id="access" role="status" hidden>
     <div class="tile">
@@ -98,22 +105,25 @@
     <div class="address"><span id="address"></span><button id="copy" data-icon="copy" title="Copy full invite link"></button></div>
     <p id="privacy">Approve new devices in Participants to share all canvases.</p>
 </section>
-<nav class="tile" aria-label="Drawing tools">
+<nav class="tile" id="tools" aria-label="Drawing tools">
     <button data-tool="brush" data-icon="pencil" title="Brush (B)"></button>
     <button data-tool="chisel" data-icon="pen-tool" title="Chisel marker · tilt and roll (M)"></button>
     <button data-tool="eraser" data-icon="eraser" title="Eraser (E)"></button>
-    <button data-tool="fill" data-icon="paint-bucket" title="Fill an enclosed area (F)"></button>
-    <button data-tool="pick" data-icon="pipette" title="Pick color (I)"></button>
     <button data-tool="select" data-icon="square-dashed" title="Select area (S)"></button>
+    <button id="moreTools" data-icon="ellipsis" title="More tools" aria-expanded="false" aria-controls="extraTools"></button>
+    <div id="extraTools" role="group" aria-label="More tools">
+    <button data-tool="fill" data-icon="paint-bucket" title="Fill an enclosed area (F)"><span>Fill</span></button>
+    <button data-tool="pick" data-icon="pipette" title="Pick color (I)"><span>Picker</span></button>
+    <button data-tool="pan" data-icon="hand" title="Pan (H or hold Space)"><span>Pan</span></button>
     <i></i>
-    <button data-tool="line" data-icon="minus" title="Line (L)"></button>
-    <button data-tool="rect" data-icon="square" title="Rectangle (R)"></button>
-    <button data-tool="ellipse" data-icon="circle" title="Ellipse (O)"></button>
+    <button data-tool="line" data-icon="minus" title="Line (L)"><span>Line</span></button>
+    <button data-tool="rect" data-icon="square" title="Rectangle (R)"><span>Rectangle</span></button>
+    <button data-tool="ellipse" data-icon="circle" title="Ellipse (O)"><span>Ellipse</span></button>
     <i></i>
-    <button data-tool="pan" data-icon="hand" title="Pan (H or hold Space)"></button>
-    <button id="image" data-icon="image-plus" title="Import image"></button>
-    <button id="pasteImage" data-icon="clipboard-paste" title="Paste image (Ctrl+V / ⌘V)"></button>
-    <button id="clear" data-icon="trash-2" title="Clear shared canvas"></button>
+    <button id="image" data-icon="image-plus" title="Import image"><span>Import</span></button>
+    <button id="pasteImage" data-icon="clipboard-paste" title="Paste image (Ctrl+V / ⌘V)"><span>Paste</span></button>
+    <button id="clear" data-icon="trash-2" title="Clear shared canvas"><span>Clear</span></button>
+    </div>
     <input id="file" type="file" accept="image/*" hidden>
 </nav>
 <div class="tile palette">

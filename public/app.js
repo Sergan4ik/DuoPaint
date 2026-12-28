@@ -15,11 +15,32 @@ function applyTheme(night) {
     $('theme').title=(night?'Switch to day theme':'Switch to night theme')+' (N)';
     $('theme').innerHTML=icon(night?'sun':'moon');
 }
-applyTheme(localStorage.theme==='night');
+let hostTheme=localStorage.theme==='night'?'night':'day';
+let pendingTheme=null;
+const matchHost=$('matchHost');
+$('themePreference').hidden=host;
+matchHost.checked=host || localStorage.matchHost!=='off';
+function displayTheme(value) {
+    localStorage.theme=value;
+    applyTheme(value==='night');
+}
+matchHost.onchange=()=>{
+    localStorage.matchHost=matchHost.checked?'on':'off';
+    if (matchHost.checked) displayTheme(hostTheme);
+};
+applyTheme(hostTheme==='night');
 $('theme').onclick=()=>{
-    const night=!document.documentElement.classList.contains('night');
-    localStorage.theme=night?'night':'day';
-    applyTheme(night);
+    const value=document.documentElement.classList.contains('night')?'day':'night';
+    displayTheme(value);
+    if (host) {
+        hostTheme=value;
+        if (socket?.readyState===WebSocket.OPEN) socket.send(JSON.stringify({type:'theme',value}));
+        else pendingTheme=value;
+    } else {
+        matchHost.checked=value===hostTheme;
+        matchHost.onchange();
+        toast(matchHost.checked?'Matching host theme':'Local theme · sync in Participants');
+    }
 };
 for (const el of document.querySelectorAll('[data-icon]')) {
     if (mac || ipad) el.title=el.title.replace('Ctrl+V / ⌘V','⌘V').replace('Ctrl+Shift+','⇧⌘').replace('Ctrl+','⌘');
@@ -60,6 +81,11 @@ function showManager() {
 function paintTabs(reveal=false) {
     const list=$('tabs');
     const scroll=list.scrollLeft;
+    // Keep the selected tab visible when new presence dots change the row width.
+    // Preserve a deliberate scroll to other tabs.
+    const previous=list.querySelector('.active')?.getBoundingClientRect();
+    const bounds=list.getBoundingClientRect();
+    const wasVisible=previous && previous.left>=bounds.left-1 && previous.right<=bounds.right+1;
     list.replaceChildren();
     for (const t of tabs.filter(t=>!t.archived)) {
         const selected=t.id===canvasID;
@@ -77,9 +103,18 @@ function paintTabs(reveal=false) {
         list.append(button);
     }
     list.scrollLeft=scroll;
-    if (reveal) list.querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    if (reveal || wasVisible) revealCurrentTab();
     if (currentTab()) document.title=currentTab().name+' · DuoPaint';
 }
+function revealCurrentTab() {
+    const list=$('tabs'), tab=list.querySelector('.active');
+    if (!tab) return;
+    const row=list.getBoundingClientRect(), selected=tab.getBoundingClientRect();
+    if (selected.right>row.right) list.scrollLeft+=Math.ceil(selected.right-row.right);
+    else if (selected.left<row.left) list.scrollLeft-=Math.ceil(row.left-selected.left);
+}
+new ResizeObserver(revealCurrentTab).observe($('tabs'));
+document.fonts.ready.then(revealCurrentTab);
 function updateManager() {
     const archived=tabs.filter(t=>t.archived);
     $('archiveTab').disabled=tabs.length-archived.length<=1;
@@ -144,6 +179,55 @@ function stopFollowing() {
 }
 const participation=participantControls({host,send,follow,retry:()=>{denied=false; connect();}});
 const imageHistory=createImageHistory();
+const compact=matchMedia('(max-width: 760px), (max-width: 960px) and (max-height: 540px)');
+const more=$('moreTools'), extra=$('extraTools'), focusButton=$('focusMode');
+function setTools(open) {
+    more.setAttribute('aria-expanded',String(open));
+    extra.inert=compact.matches && !open;
+}
+function setFocusMode(hide) {
+    setTools(false);
+    if (hide) {
+        $('hidePeople').click();
+        $('invite').hidden=true;
+    }
+    document.body.classList.toggle('canvasOnly',hide);
+    for (const el of document.querySelectorAll('header,nav,.palette,.zoom,#openImages,#imagePanel'))
+        el.inert=hide;
+    focusButton.setAttribute('aria-pressed',String(hide));
+    focusButton.title=hide?'Show controls (V)':'Hide controls (V)';
+    focusButton.setAttribute('aria-label',focusButton.title);
+    focusButton.innerHTML=icon(hide?'minimize':'maximize');
+    frame();
+}
+focusButton.onclick=()=>setFocusMode(!document.body.classList.contains('canvasOnly'));
+more.onclick=()=>{
+    const open=extra.inert;
+    if (open) {
+        $('hidePeople').click();
+        $('invite').hidden=true;
+        if (!$('imagePanel').hidden) $('hideImages').click();
+    }
+    setTools(open);
+};
+extra.addEventListener('click',e=>{
+    if (!compact.matches || !e.target.closest('button')) return;
+    setTools(false);
+    if (!e.detail) more.focus();
+});
+document.addEventListener('pointerdown',e=>{
+    if (!compact.matches || extra.inert || more.contains(e.target) || extra.contains(e.target)) return;
+    setTools(false);
+    // Dismiss a floating menu without leaving a dot in the drawing.
+    if (e.target===paper) e.stopPropagation();
+},true);
+function adaptWorkspace() {
+    setTools(false);
+    if (compact.matches && !$('imagePanel').hidden) imageHistory.collapse(true);
+    revealCurrentTab();
+}
+compact.addEventListener('change',adaptWorkspace);
+setTools(false);
 async function init() {
     if (host) {
         const pair=await (await fetch('/pair')).json();
@@ -170,8 +254,14 @@ $('copy').onclick=async()=>{
 function connect() {
     clearTimeout(retry);
     const ws=socket=new WebSocket('ws://'+location.host+'/live',host?'paint-'+key:'paint-request');
-    ws.onopen=()=>ws.send(JSON.stringify({type:'join',owner,device,tabs:true,view:true,selection:true,canvas:sessionStorage.canvasID,
-        pass:host ? undefined : localStorage.duoPass}));
+    ws.onopen=()=>{
+        ws.send(JSON.stringify({type:'join',owner,device,tabs:true,view:true,selection:true,canvas:sessionStorage.canvasID,
+            theme:host ? hostTheme : undefined,pass:host ? undefined : localStorage.duoPass}));
+        if (host && pendingTheme) {
+            ws.send(JSON.stringify({type:'theme',value:pendingTheme}));
+            pendingTheme=null;
+        }
+    };
     ws.onmessage=e=>{ if (socket===ws) receive(JSON.parse(e.data)); };
     ws.onclose=()=>{
         if (ws!==socket || denied) return;
@@ -206,6 +296,11 @@ function load(op) {
 function receive(m) {
     participation.receive(m);
     switch(m.type) {
+        case 'theme':
+            hostTheme=m.value;
+            if (host || matchHost.checked) displayTheme(m.value);
+            break;
+        case 'themeWarning': toast(m.message); break;
         case 'clipImage': imageHistory.capture(m.src); break;
         case 'captureStatus': imageHistory.status(m.status); break;
         case 'captureSkipped': toast('Could not capture that image. Try pasting it directly.'); break;
@@ -249,6 +344,7 @@ function receive(m) {
         case 'people':
             people=m.people;
             $('status').textContent=people.length+' online';
+            $('status').dataset.count=people.length;
             $('status').classList.add('online');
             if (people.length>1) { $('invite').hidden=true; localStorage.paired='yes'; }
             for (const id of cursors.keys()) if (!people.some(p=>p.id===id && p.canvas===canvasID)) cursors.delete(id);
@@ -298,6 +394,7 @@ let draft=null,queue=[];
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const world=(x,y)=>[(x-innerWidth/2)/zoom+cx,(y-innerHeight/2)/zoom+cy];
 function resize() {
+    revealCurrentTab();
     dpr=Math.min(devicePixelRatio,2,Math.sqrt(10000000/(innerWidth*innerHeight)));
     paper.width=cache.width=Math.round(innerWidth*dpr);
     paper.height=cache.height=Math.round(innerHeight*dpr);
@@ -307,81 +404,8 @@ function append(op,points) {
     if (op.tool==='brush' || op.tool==='eraser') op.points.push(...points);
     else op.points[1]=points.at(-1);
 }
-// Find the point on a rotated elliptical tip furthest along the stroke normal.
-// Connecting these points keeps fast pen movements solid even at low sample rates.
-function tipOffset(tip,nx,ny) {
-    const u=tip.cos*nx+tip.sin*ny, v=tip.cos*ny-tip.sin*nx;
-    const k=tip.radius/Math.hypot(u,tip.ratio*v);
-    const side=v*tip.ratio*tip.ratio;
-    return [k*(tip.cos*u-tip.sin*side),k*(tip.sin*u+tip.cos*side)];
-}
-function chiselStroke(c,op) {
-    let prev;
-    c.beginPath();
-    for (const [x,y,weight,angle,ratio] of op.points) {
-        const radius=op.size*weight/2,cos=Math.cos(angle),sin=Math.sin(angle);
-        const tip={x,y,radius,cos,sin,ratio};
-        c.moveTo(x+radius*cos,y+radius*sin);
-        c.ellipse(x,y,radius,radius*ratio,angle,0,Math.PI*2);
-        if (prev && (x!==prev.x || y!==prev.y)) {
-            const nx=prev.y-y,ny=x-prev.x;
-            const [a,b]=tipOffset(prev,nx,ny), [u,v]=tipOffset(tip,nx,ny);
-            c.moveTo(prev.x+a,prev.y+b);
-            c.lineTo(prev.x-a,prev.y-b);
-            c.lineTo(x-u,y-v);
-            c.lineTo(x+u,y+v);
-            c.closePath();
-        }
-        prev=tip;
-    }
-    c.fill();
-}
-function draw(c,op) {
-    if (op.tool==='eraseArea') {
-        c.clearRect(op.x,op.y,op.w,op.h);
-        return;
-    }
-    if (op.tool==='image') {
-        const img=images.get(op.id);
-        if (img?.naturalWidth) c.drawImage(img,op.x,op.y,op.w,op.h);
-        return;
-    }
-    const a=op.points, [x,y,p]=a[0], [u,v]=a.at(-1);
-    c.save();
-    c.strokeStyle=c.fillStyle=op.color;
-    if (op.tool==='brush' && a[0].length===5) {
-        chiselStroke(c,op); c.restore(); return;
-    }
-    c.lineCap=c.lineJoin='round';
-    c.lineWidth=op.size;
-    if (op.tool==='eraser') c.globalCompositeOperation='destination-out';
-    c.beginPath();
-    if (op.tool==='rect') c.rect(x,y,u-x,v-y);
-    else if (op.tool==='ellipse') c.ellipse((u+x)/2,(v+y)/2,Math.abs(u-x)/2,Math.abs(v-y)/2,0,0,2*Math.PI);
-    else if (op.tool==='line') { c.moveTo(x,y); c.lineTo(u,v); }
-    else if (a.length===1) { c.arc(x,y,p*op.size/2,0,Math.PI*2); c.fill(); c.restore(); return; }
-    else {
-        c.moveTo(x,y);
-        for (let i=1;i<a.length;i++) {
-            const [px,py,pressure]=a[i-1],[xx,yy,weight]=a[i];
-            const width=op.size*(weight+pressure)/2;
-            if (width!==c.lineWidth) {
-                c.stroke(); c.beginPath(); c.moveTo(px,py); c.lineWidth=width;
-            }
-            c.lineTo(xx,yy);
-        }
-    }
-    if (op.fill) {
-        c.fillStyle=op.fill;
-        c.fill();
-    }
-    if (op.outline!==false) c.stroke();
-    c.restore();
-}
-function visible() {
-    const start=ops.findLastIndex(o=>o.tool==='clear' && !o.hidden);
-    return ops.slice(start+1).filter(o=>!o.hidden && o.tool!=='clear');
-}
+function draw(c,op) { drawOperation(c,op,images); }
+function visible() { return visibleOperations(ops); }
 function transform(c) {
     c.setTransform(dpr*zoom,0,0,dpr*zoom,dpr*(innerWidth/2-cx*zoom),dpr*(innerHeight/2-cy*zoom));
 }
@@ -448,16 +472,6 @@ function render() {
         el.lastChild.textContent=people.find(p=>p.id===id)?.device || 'Guest';
         $('peers').append(el);
     }
-}
-function bounds(list) {
-    let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
-    function add(x,y,d=0) { l=Math.min(l,x-d); t=Math.min(t,y-d); r=Math.max(r,x+d); b=Math.max(b,y+d); }
-    for (const op of list) {
-        if (op.tool==='eraseArea') continue;
-        if (op.points) for (const [x,y] of op.points) add(x,y,op.outline===false?0:op.size/2);
-        else { add(op.x,op.y); add(op.x+op.w,op.y+op.h); }
-    }
-    return l===Infinity ? {x:0,y:0,w:1,h:1} : {x:l,y:t,w:r-l,h:b-t};
 }
 function zoomAt(z,x=innerWidth/2,y=innerHeight/2) {
     stopFollowing();
@@ -554,6 +568,12 @@ function select(next) {
         btn.classList.toggle('active',active);
         btn.setAttribute('aria-pressed',active);
     }
+    const secondary=extra.querySelector('.active');
+    more.classList.toggle('active',!!secondary);
+    more.innerHTML=icon(secondary?.dataset.icon || 'ellipsis');
+    more.title=secondary?'More tools · '+secondary.textContent:'More tools';
+    more.setAttribute('aria-label',more.title);
+    more.classList.toggle('diagonal',tool==='line');
     paper.style.cursor=tool==='pan' || space ? 'grab':marquee.isFloating()?'move':'crosshair';
     size.value=sizes[tool]||sizes.brush;
     updateShapeOptions();
@@ -563,8 +583,13 @@ for (const btn of document.querySelectorAll('[data-tool]')) btn.onclick=()=>sele
 function choose(value) {
     color=value;
     $('picker').value=value;
+    $('custom').style.setProperty('--paint',color);
     if (['eraser','pick','pan'].includes(tool)) select('brush');
-    for (const el of $('colors').children) el.classList.toggle('chosen',el.title===color);
+    for (const el of $('colors').children) {
+        el.classList.toggle('chosen',el.title===color);
+        el.setAttribute('aria-pressed',String(el.title===color));
+    }
+    if (compact.matches) $('colors').querySelector('.chosen')?.scrollIntoView({block:'nearest',inline:'nearest'});
     $('custom').classList.toggle('chosen',!swatches.includes(color));
     updateShapeOptions();
     updateSize();
@@ -572,7 +597,7 @@ function choose(value) {
 for (const value of swatches) {
     const btn=document.createElement('button');
     btn.title=value; btn.setAttribute('aria-label',value);
-    btn.style.background=value;
+    btn.style.setProperty('--swatch',value);
     btn.onclick=()=>choose(value);
     $('colors').append(btn);
 }
@@ -999,6 +1024,10 @@ document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
 window.onkeydown=e=>{
     if (dialog.open || tabDialog.open || pasteDialog.open) return;
     const k=e.key.toLowerCase();
+    if (k==='escape' && compact.matches && !extra.inert) {setTools(false);more.focus();return;}
+    if (k==='escape' && document.body.classList.contains('canvasOnly')) {setFocusMode(false);return;}
+    if (k==='v' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {focusButton.click();return;}
+    if (k===' ' && e.target.closest?.('button:focus-visible')) return;
     if (k==='escape') { stopFollowing(); cancelDraft(); marquee.clear(); $('invite').hidden=true; }
     if (marquee.shortcut(e,k)) { e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey) {

@@ -19,6 +19,10 @@ The host's **Images** panel automatically collects new clipboard images while th
 
 After `npm ci`, you can also use the Windows or Mac launchers below. To make the standalone Mac ZIP, see [Development](#development).
 
+## Connect an AI assistant
+
+The optional [DuoPaint MCP server](mcp/README.md) lets a local MCP client such as Codex inspect a canvas, draw, add labels and manage its own edits. Start DuoPaint on the same computer before using the tools.
+
 ## Use a Mac
 
 **Join an existing board.** On the host, choose **Connect** and copy the address. Open that address in Safari or Chrome on the Mac, then approve the Mac in **Participants** on the host. No installation is needed for guests.
@@ -63,7 +67,10 @@ Each browser tab keeps up to 20 recent images (32 MiB) across all its canvases. 
 
 ## Draw
 
-- Tap the moon beside Undo and Redo or press **N** to switch between day and night. Each browser remembers its own theme. The theme changes the workspace only. Shared drawings and PNG colors stay the same.
+- Tap the expand icon at the top right or press **V** to hide the controls. The canvas stays in place. Use the same button again or press Escape to bring the controls back.
+- On a phone, the left toolbar keeps Brush, Chisel marker, Eraser and Select within reach. Tap **More tools** (three dots) for shapes, Fill, Picker, Pan, Import, Paste and Clear. When one of these tools is selected, its icon replaces the dots. Tap it to reopen the menu.
+- Swipe the color row sideways to see every swatch. Drag the size slider to see the brush width in pixels. Selection actions take the place of the palette until you place or dismiss the selection.
+- Tap the moon or sun beside Undo and Redo or press **N**. The host sets the default theme for every canvas and the server remembers it after restarting. Guests follow automatically. On a guest device, choosing a different theme changes only that browser. To resume syncing, open **Participants** and check **Match host theme**, or switch back to the host’s current theme. Drawing and PNG colors stay the same.
 - Choose **Rectangle** or **Ellipse**, then pick a style above the palette. **Outline** draws a border. **Solid** fills with the current color. **Both** uses the palette for the border and the **Fill** swatch for the interior. Set the border width with the size slider.
 
 - Draw with a mouse, finger, S Pen or Apple Pencil. Pressure varies line width on supported pens. Pen-only mode turns on when the pen is first detected unless you already made a choice. Tap the crossed-out touchpad beside zoom to toggle it. In this mode a single touch on the canvas is ignored. Use two fingers to navigate or select the hand tool to pan with one.

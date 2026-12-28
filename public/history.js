@@ -150,5 +150,5 @@ function createImageHistory() {
             canvas.width=0;
         } catch {toast('Unable to read the clipboard image');}
     }
-    return {remember,capture,clear,connect,offline,status,previewWidth};
+    return {remember,capture,clear,connect,offline,status,previewWidth,collapse};
 }
