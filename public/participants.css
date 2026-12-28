@@ -1,0 +1,26 @@
+button#showPeople{gap:7px;padding:0 6px 0 0}
+#showPeople:disabled{opacity:1}
+#showPeople:disabled svg{display:none}
+#showPeople svg{width:17px}
+#requestCount{font-size:12px;color:white;background:var(--blue);min-width:20px;padding:2px 6px;border-radius:20px}
+#participants{display:block;position:fixed;z-index:7;right:var(--gap);top:calc(var(--top) + 67px);padding:19px;width:min(373px,calc(100vw - var(--gap) * 2));max-height:calc(100% - var(--top) - 100px);overflow:auto;touch-action:pan-y}
+#hidePeople{position:absolute;top:10px;right:10px;color:var(--muted)}
+#participants h3{margin:18px 0 5px;font-size:13px;font-weight:650;color:var(--muted)}
+#requestGroup{border-bottom:1px solid #e1e6ed;padding-bottom:12px}
+#requestGroup h3{color:var(--blue)}
+#participants p{font-size:12px;margin:10px 0 0}
+.member{display:flex;align-items:center;gap:4px;padding:7px 0;min-height:51px}
+.member>div{flex:1;min-width:0}
+.member small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.member button{height:36px;font-size:13px;padding:0 10px;width:auto}
+.member button:not(.primary){color:#a03939}
+.member button[data-action=follow]{background:#e8eeff;color:#214ffa}
+.member button[data-action=follow]:hover{background:#dce6ff}
+#following{position:fixed;right:var(--gap);top:calc(var(--top) + 67px);width:auto;height:39px;z-index:3;gap:12px;padding:0 12px 0 16px;background:#e8eeff;color:#214ffa;border-color:#cddaff;font-size:13px}
+#following svg{width:16px;height:16px}
+@media(max-width:960px){#following{top:calc(var(--top) + 131px)}}
+#access{position:fixed;inset:0;display:grid;place-items:center;z-index:15;background:#f4f7fc}
+#access .tile{display:block;text-align:center;width:min(344px,90vw);padding:26px}
+#accessCode{display:block;color:var(--blue);font:750 36px DM,sans-serif;letter-spacing:5px;margin:18px 0 0}
+#askAgain{width:auto;padding:0 18px;margin-top:18px}
+@media(max-width:570px){#showPeople svg{display:none}button#showPeople{padding:0}#showPeople #status{display:flex}}
