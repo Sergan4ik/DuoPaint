@@ -13,6 +13,7 @@
 <script defer src="/participants.js"></script>
 <script defer src="/selection.js"></script>
 <script defer src="/renderer.js"></script>
+<script defer src="/objects.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
@@ -21,6 +22,14 @@
 <div id="nib" hidden aria-hidden="true"></div>
 <div id="peers"></div>
 <div id="marquee" hidden></div>
+<div id="objectActions" class="tile" role="toolbar" aria-label="Object selection" hidden>
+    <span id="objectCount" role="status">Tap or drag to select</span>
+    <i></i>
+    <button id="addObject" data-icon="square-dashed-plus" aria-pressed="false" title="Add or remove objects (Shift)">Multi</button>
+    <button id="groupObjects" data-icon="group" title="Group (Ctrl+G)" disabled>Group</button>
+    <button id="ungroupObjects" data-icon="ungroup" title="Ungroup (Ctrl+Shift+G)" hidden disabled>Ungroup</button>
+    <button id="clearObjects" data-icon="x" title="Deselect (Esc)" disabled></button>
+</div>
 <div id="selectionActions" class="tile" role="toolbar" aria-label="Selection actions" hidden>
     <button id="copyArea" data-icon="copy" title="Copy (Ctrl+C)">Copy</button>
     <button id="duplicateArea" data-icon="copy-plus" title="Duplicate (Ctrl+D)">Duplicate</button>
@@ -88,6 +97,17 @@
         <input id="matchHost" type="checkbox" checked>
         Match host theme
     </label>
+    <details id="pencilSetup" hidden>
+        <summary>Apple Pencil Pro · Squeeze to undo</summary>
+        <p>Copy your private URL. In Shortcuts, create a shortcut named <b>DuoPaint Undo</b>.</p>
+        <p>Add <b>Get Contents of URL</b>, paste the URL and set Method to <b>POST</b>. Leave the body empty.</p>
+        <p>In Settings → Apple Pencil → Squeeze, choose <b>Shortcut</b> and select <b>DuoPaint Undo</b>.</p>
+        <div>
+            <button id="copyPencil" class="primary">Copy shortcut URL</button>
+            <button id="disablePencil" hidden>Disable</button>
+        </div>
+        <input id="pencilURL" aria-label="Private shortcut URL" readonly hidden>
+    </details>
 </section>
 <section id="access" role="status" hidden>
     <div class="tile">
@@ -109,6 +129,7 @@
     <button data-tool="brush" data-icon="pencil" title="Brush (B)"></button>
     <button data-tool="chisel" data-icon="pen-tool" title="Chisel marker · tilt and roll (M)"></button>
     <button data-tool="eraser" data-icon="eraser" title="Eraser (E)"></button>
+    <button data-tool="objects" data-icon="mouse-pointer-2" title="Select and move objects (A)"></button>
     <button data-tool="select" data-icon="square-dashed" title="Select area (S)"></button>
     <button id="moreTools" data-icon="ellipsis" title="More tools" aria-expanded="false" aria-controls="extraTools"></button>
     <div id="extraTools" role="group" aria-label="More tools">

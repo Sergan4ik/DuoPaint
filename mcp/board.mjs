@@ -58,7 +58,7 @@ export async function withBoard(canvasId,run) {
     try {
         const joined=exchange([],m=>m.type==='history');
         ws.once('open',()=>ws.send(JSON.stringify({type:'join',device:'AI',owner,
-            tabs:true,selection:true,canvas:canvasId})));
+            tabs:true,selection:true,objects:true,canvas:canvasId})));
         await joined;
         if (canvasId && board.canvasId!==canvasId)
             throw Error('Canvas is missing or archived. List canvases again.');

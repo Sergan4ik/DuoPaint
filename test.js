@@ -84,6 +84,35 @@ async function test(){
     assert.equal((await pixel(b,0,-50))[3],255);
     await a.click('#redo'); await count(b,2);
     console.log('Simultaneous previews, stroke colors, separate undo and redo OK');
+    assert(await a.isHidden('#pencilSetup'));
+    await b.locator('#showPeople').tap();
+    await b.locator('#pencilSetup summary').tap();
+    // Exercise Safari's manual copy fallback without modifying the host clipboard.
+    await b.evaluate(()=>document.execCommand=()=>false);
+    await b.locator('#copyPencil').tap();
+    const disabledURL=await b.inputValue('#pencilURL');
+    await b.locator('#disablePencil').tap();
+    await b.locator('#copyPencil').tap();
+    await b.evaluate(()=>delete document.execCommand);
+    const shortcut=await b.inputValue('#pencilURL');
+    assert.notEqual(shortcut,disabledURL);
+    assert.equal((await fetch(disabledURL,{method:'POST'})).status,409);
+    assert.equal(shortcut,lan+'/pencil/undo/'+await b.evaluate(()=>localStorage.pencilUndo));
+    await b.locator('#participants').screenshot({path:path.join(dir,'pencil.png'),scale:'css'});
+    await b.locator('#hidePeople').tap();
+    const squeeze=async()=>assert.equal((await fetch(shortcut,{method:'POST',body:'{}'})).status,204);
+    assert.equal((await fetch(shortcut)).status,404);
+    assert.equal((await fetch(shortcut,{method:'POST',headers:{Origin:lan}})).status,403);
+    assert.equal((await fetch(lan+'/pencil/undo/'+'0'.repeat(32),{method:'POST'})).status,409);
+    await squeeze(); await count(a,1);
+    assert(await a.evaluate(()=>visible()[0].owner===owner));
+    await b.locator('#redo').tap(); await count(a,2);
+    await b.mouse.move(512,300); await b.mouse.down();
+    await a.waitForFunction(()=>previews.size===1);
+    await squeeze(); await a.waitForFunction(()=>previews.size===0);
+    await b.mouse.up();
+    assert(await b.evaluate(()=>!draft && !active && visible().length===2));
+    console.log('Pencil squeeze, per-device undo, redo, draft cancellation and invalid shortcut requests OK');
     await a.click('[data-tool=rect]'); await a.mouse.move(805,500); await a.mouse.down();
     await a.mouse.move(960,640); await a.mouse.up(); await count(b,3);
     await b.locator('[data-tool=fill]').tap(); await b.touchscreen.tap(672,504); await count(a,4);
@@ -202,6 +231,8 @@ async function test(){
     await b.waitForFunction(()=>[...previews.values()][0]?.points.length>1);
     await a.mouse.up();
     await onTab(b,'Sketches',1);
+    await b.mouse.click(512,400); await onTab(a,'Sketches',2);
+    await squeeze(); await onTab(a,'Sketches',1);
     await a.click('#undo'); await onTab(b,'Sketches',0);
     await tab(a,'Canvas 1').click();
     await onTab(a,'Canvas 1',11);
@@ -356,6 +387,8 @@ async function test(){
     await other.goto(lan);
     await other.waitForFunction(()=>ready && people.length===3);
     await other.click('#showPeople');
+    // Two visible windows with the same shortcut must never both undo.
+    assert.equal((await fetch(shortcut,{method:'POST'})).status,409);
     const guestRows=other.locator('#connected .member').filter({hasText:'iPad'});
     assert.equal(await guestRows.count(),2);
     assert.equal(new Set(await guestRows.locator('b').allTextContents()).size,2);
@@ -372,7 +405,8 @@ async function test(){
     await a.click('[data-action="remove"]');
     await a.waitForFunction(()=>!following && !leaderView);
     await b.waitForSelector('#askAgain');
-    assert(await b.evaluate(()=>!ready && !ops.length && !tabs.length && !localStorage.duoPass));
+    assert.equal((await fetch(shortcut,{method:'POST'})).status,409);
+    assert(await b.evaluate(()=>!ready && !ops.length && !tabs.length && !localStorage.duoPass && !localStorage.pencilUndo));
     await b.goto(lan+'/#legacy');
     await b.reload();
     await b.waitForSelector('#accessCode');
@@ -593,8 +627,88 @@ async function test(){
     await b.locator('#dismissArea').tap();
     console.log('Private clipboard stream, host controls, history, deduplication, one-click paste, placement sync and touch OK');
     await testSPen(a,lan);
+    await testObjects(a,b,drag);
     await testShapes(a,b);
     assert.deepEqual(errors,[]);
+}
+async function testObjects(a,b,drag) {
+    const old=await a.evaluate(()=>canvasID);
+    await a.click('#addTab');
+    await a.waitForFunction(old=>ready && canvasID!==old,old);
+    const tab=await a.evaluate(()=>currentTab());
+    await b.getByRole('tab',{name:tab.name,exact:true}).tap();
+    await b.waitForFunction(id=>ready && canvasID===id,tab.id);
+    await a.keyboard.press('r');
+    await a.click('[data-mode=solid]');
+    await drag(a,570,400,630,470);
+    await count(b,1);
+    await b.locator('[data-tool=brush]').tap();
+    await drag(b,500,384,575,384);
+    await count(a,2);
+    await a.keyboard.press('a');
+    await drag(a,530,360,810,520);
+    await a.waitForSelector('#groupObjects:enabled');
+    await a.keyboard.press('Control+g');
+    await b.waitForFunction(()=>visible().every(o=>o.group && o.group===visible()[0].group));
+    await a.waitForSelector('#ungroupObjects');
+    await a.screenshot({path:path.join(dir,'objects.png'),scale:'css'});
+    await a.keyboard.press('Escape');
+    await b.locator('[data-tool=objects]').tap();
+    await drag(b,527,384,627,434);
+    const at=async(page,x,y)=>page.waitForFunction(([x,y])=>ready && !dirty && visible().length===2 &&
+        visible()[0].points[0][0]===x && visible()[1].points[0][1]===y,[x,y]);
+    await at(a,-50,50);
+    assert.equal((await pixel(a,-120,0))[3],0);
+    assert.equal((await pixel(a,-20,50))[3],255);
+    await b.locator('#undo').tap(); await at(a,-150,0);
+    await b.locator('#redo').tap(); await at(a,-50,50);
+    await a.reload(); await at(a,-50,50);
+    assert(await a.evaluate(()=>visible()[0].group===visible()[1].group && !!visible()[0].group));
+    // A stale peer must not split an existing group.
+    await a.evaluate(()=>send({type:'move',id:uid(),targets:[visible()[0].id],dx:1,dy:1}));
+    await a.waitForFunction(()=>$('toast').textContent.includes('Selection changed'));
+    await b.locator('#ungroupObjects').tap();
+    await a.waitForFunction(()=>visible().every(o=>!o.group));
+    await a.keyboard.press('a');
+    await drag(a,700,500,650,500); await at(b,-100,50);
+    assert.equal(await b.evaluate(()=>visible()[1].points[0][0]),88);
+    await a.click('#undo'); await at(b,-50,50);
+    await b.locator('#clearObjects').tap();
+    await b.mouse.click(490,434);
+    await b.locator('#addObject').tap();
+    await b.mouse.click(640,434);
+    await b.locator('#groupObjects').tap();
+    await a.waitForFunction(()=>!!visible()[0].group);
+    await b.screenshot({path:path.join(dir,'ipad-objects.png'),scale:'css'});
+    await stop(); await b.waitForSelector('#status:not(.online)'); await launch();
+    await a.waitForFunction(()=>ready && visible().length===2 && !!visible()[1].group);
+    await at(a,-50,50);
+    await b.waitForFunction(()=>ready);
+    await a.evaluate(()=>{
+        const el=raster(100,80), c=el.getContext('2d');
+        c.fillStyle='#ff0000';
+        c.fillRect(60,0,40,80);
+        sendImage(el,-50,0,100,80);
+    });
+    for (const p of [a,b]) await p.waitForFunction(()=>visible().length===3 &&
+        images.get(visible()[2].id)?.naturalWidth && !dirty);
+    await a.keyboard.press('a');
+    await a.mouse.click(700,500);
+    await a.waitForSelector('#ungroupObjects');
+    await a.keyboard.press('Escape');
+    await a.click('#in');
+    await a.mouse.move(755,500); await a.mouse.down(); await a.mouse.move(880,625);
+    await a.keyboard.press('Escape'); await a.mouse.up();
+    assert.equal(await a.evaluate(()=>visible()[2].x),-50);
+    await drag(a,755,500,880,625);
+    await b.waitForFunction(()=>visible()[2].x===50 && !dirty);
+    assert.equal(await b.evaluate(()=>visible()[2].y),100);
+    assert.deepEqual(await pixel(b,130,140),[255,0,0,255]);
+    assert.equal((await pixel(b,30,40))[3],0);
+    await a.click('#undo');
+    await b.waitForFunction(()=>visible()[2].x===-50 && !dirty);
+    assert.deepEqual(await pixel(b,30,40),[255,0,0,255]);
+    console.log('Object box selection, multi-select, shared grouping, moves, stale edits, undo, redo and replay OK');
 }
 async function testShapes(a,b) {
     const old=await a.evaluate(()=>canvasID);

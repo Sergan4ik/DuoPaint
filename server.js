@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const QRCode = require('qrcode');
 const { WebSocketServer, WebSocket } = require('ws');
+const {visibleOperations,isComponent,bounds}=require('./public/renderer');
 const capture=require('./capture')(send);
 process.once('exit',capture.stop);
 
@@ -90,6 +91,7 @@ for (const [url,file,type] of [
     ['/app.js','public/app.js','text/javascript; charset=utf-8'],
     ['/renderer.js','public/renderer.js','text/javascript; charset=utf-8'],
     ['/selection.js','public/selection.js','text/javascript; charset=utf-8'],
+    ['/objects.js','public/objects.js','text/javascript; charset=utf-8'],
     ['/history.js','public/history.js','text/javascript; charset=utf-8'],
     ['/history.css','public/history.css','text/css'],
     ['/workspace.css','public/workspace.css','text/css'],
@@ -111,6 +113,18 @@ function allowed(req) {
 }
 const wss = new WebSocketServer({noServer:true,maxPayload:9*1024*1024});
 const admission = require('./admission')({wss,data,key,send,enter,cancel,presence});
+// Shortcuts runs outside Safari. Relay a squeeze only to the same iPad's
+// visible, approved page. The HTTP request never chooses an owner or canvas.
+function pencilUndo(req,res) {
+    const id=req.url.slice('/pencil/undo/'.length);
+    if (req.headers.origin || !token(id)) return res.writeHead(403).end();
+    const pages=[...wss.clients].filter(p=>p.owner && p.readyState===WebSocket.OPEN &&
+        p.ip===req.socket.remoteAddress && p.pencil===id);
+    if (pages.length!==1) return res.writeHead(409).end();
+    const page=pages[0];
+    send(page,{type:'pencilUndo',canvas:page.canvas.id});
+    res.writeHead(204).end();
+}
 function serve(ip) {
     const server = http.createServer(async (req,res) => {
         res.setHeader('Cache-Control','no-store');
@@ -118,6 +132,8 @@ function serve(ip) {
         res.setHeader('X-Content-Type-Options','nosniff');
         res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' ws://"+req.socket.localAddress+":"+port+" ws://localhost:"+port+"; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
         if (!allowed(req)) return res.writeHead(403).end();
+        if (ip!==loopback && req.method==='POST' && req.url.startsWith('/pencil/undo/'))
+            return pencilUndo(req,res);
         if (ip===loopback && req.url==='/stop' && req.method==='POST' &&
             !req.headers.origin && req.headers['x-duopaint-stop']===key) {
             return res.writeHead(204).end(()=>process.exit(0));
@@ -143,6 +159,10 @@ function serve(ip) {
 }
 function send(ws,msg) {
     if (ws.readyState !== WebSocket.OPEN) return;
+    if (!ws.hasObjects && msg.op?.targets) {
+        ws.send(JSON.stringify({type:'error',message:'Refresh DuoPaint to see object edits.'}));
+        return;
+    }
     // Older open pages assume every non-image operation has a points array.
     if (!ws.hasSelection && msg.op?.tool==='eraseArea') {
         ws.send(JSON.stringify({type:'error',message:'Refresh DuoPaint to see selection edits.'}));
@@ -286,6 +306,27 @@ function updateView(ws,m) {
     ws.view={type:'view',peer:ws.id,canvas:ws.canvas.id,x:m.x,y:m.y,w:m.w,h:m.h};
     for (const p of wss.clients) if (p.owner && p.following===ws.id) send(p,ws.view);
 }
+function editObjects(ws,m) {
+    const {targets,type,id}=m;
+    const reject=()=>send(ws,{type:'error',message:'Selection changed. Select the objects again.'});
+    if (!Array.isArray(targets) || !targets.length || targets.length>5000 || !targets.every(token)) return reject();
+    const selected=new Set(targets);
+    const all=visibleOperations(ws.canvas.board).filter(isComponent);
+    const marks=all.filter(o=>selected.has(o.id));
+    if (marks.length!==targets.length) return reject();
+    // Never split a group if a second participant regrouped during the drag.
+    const units=new Set(marks.map(o=>o.group || o.id));
+    if (all.some(o=>o.group && units.has(o.group) && !selected.has(o.id))) return reject();
+    const op={id,owner:ws.owner,tool:type,targets};
+    if (type==='move') {
+        const {dx,dy}=m;
+        if (!coord(dx) || !coord(dy) || (!dx && !dy)) return reject();
+        const {x,y,w,h}=bounds(marks);
+        if (![x+dx,y+dy,x+w+dx,y+h+dy].every(coord)) return reject();
+        op.dx=dx; op.dy=dy;
+    } else if (type==='group' ? units.size<2 : units.size!==1 || !marks[0].group) return reject();
+    commit(ws,{type:'add',op});
+}
 function receive(ws,m) {
     if (ws.blocked || ws.waiting) return;
     if (!ws.owner) {
@@ -294,9 +335,14 @@ function receive(ws,m) {
             ['iPad','Tablet','Desktop','Mac','Phone'].includes(m.device) ? m.device : 'Guest';
         ws.hasView=m.view===true && m.tabs===true;
         ws.hasSelection=m.selection===true;
+        ws.hasObjects=m.objects===true && m.tabs===true;
         return admission.join(ws,m);
     }
     if (m.type==='admission') return admission.decide(ws,m);
+    if (m.type==='pencil' && !ws.local && ws.device==='iPad') {
+        ws.pencil=token(m.id) ? m.id : null;
+        return;
+    }
     if (m.type==='theme') return setRoomTheme(ws,m.value);
     if (m.type==='capture') return capture.subscribe(ws,m.enabled===true);
     if (m.type==='follow' && ws.hasView) return follow(ws,m.target);
@@ -306,6 +352,8 @@ function receive(ws,m) {
     if (m.type==='view') return updateView(ws,m);
     const {board,redo,ids}=ws.canvas;
     const validID=id=>token(id) && !ids.has(id);
+    if (ws.hasObjects && ['move','group','ungroup'].includes(m.type) && validID(m.id))
+        return editObjects(ws,m);
     if (m.type==='cursor' && (m.p===null || point(m.p)) && color(m.color))
         return broadcast({type:'cursor',peer:ws.id,p:m.p,color:m.color},ws);
     if (m.type==='cancel') return cancel(ws);

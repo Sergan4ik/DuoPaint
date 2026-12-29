@@ -84,14 +84,15 @@ Each browser tab keeps up to 20 recent images (32 MiB) across all its canvases. 
 </p>
 
 - Tap the expand icon at the top right or press **V** to hide the controls. The canvas stays in place. Use the same button again or press Escape to bring the controls back.
-- On a phone, the left toolbar keeps Brush, Chisel marker, Eraser and Select within reach. Tap **More tools** (three dots) for shapes, Fill, Picker, Pan, Import, Paste and Clear. When one of these tools is selected, its icon replaces the dots. Tap it to reopen the menu.
+- On a phone, the left toolbar keeps Brush, Chisel marker, Eraser, Select objects and Select area within reach. Tap **More tools** (three dots) for shapes, Fill, Picker, Pan, Import, Paste and Clear. When one of these tools is selected, its icon replaces the dots. Tap it to reopen the menu.
 - Swipe the color row sideways to see every swatch. Drag the size slider to see the brush width in pixels. Selection actions take the place of the palette until you place or dismiss the selection.
 - Tap the moon or sun beside Undo and Redo or press **N**. The host sets the default theme for every canvas and the server remembers it after restarting. Guests follow automatically. On a guest device, choosing a different theme changes only that browser. To resume syncing, open **Participants** and check **Match host theme**, or switch back to the host’s current theme. Drawing and PNG colors stay the same.
 - Choose **Rectangle** or **Ellipse**, then pick a style above the palette. **Outline** draws a border. **Solid** fills with the current color. **Both** uses the palette for the border and the **Fill** swatch for the interior. Set the border width with the size slider.
 
 - Draw with a mouse, finger, S Pen or Apple Pencil. Pressure varies line width on supported pens. Pen-only mode turns on when the pen is first detected unless you already made a choice. Tap the crossed-out touchpad beside zoom to toggle it. In this mode a single touch on the canvas is ignored. Use two fingers to navigate or select the hand tool to pan with one.
 - On the Galaxy S26 Ultra, open the PC’s Connect link in Samsung Internet or Chrome and approve the phone on the PC. Hover for a tip preview, draw with pressure, or tilt the chisel marker. Hold the S Pen button while touching the canvas to erase temporarily. Releasing it restores the brush. If Android handles the button itself or the browser omits hover events, use the eraser in the toolbar. No Bluetooth pairing is needed.
-- Select the second tool, **Chisel marker**, for a flat tip. Tilt changes its shape and direction. If the browser reports barrel rotation, rolling the Pencil Pro sets the tip angle instead. Hover previews the full-size tip where supported. The regular brush stays round. Safari does not provide DuoPaint with native Pencil squeeze, double-tap or haptics.
+- Select the second tool, **Chisel marker**, for a flat tip. Tilt changes its shape and direction. If the browser reports barrel rotation, rolling the Pencil Pro sets the tip angle instead. Hover previews the full-size tip where supported. The regular brush stays round.
+- On iPad, [set up Apple Pencil Pro squeeze to undo](#undo-with-apple-pencil-pro).
 - Pinch with two fingers to zoom and pan. On desktop use the wheel to zoom, or hold Space and drag to pan. The corner-frame button fits the whole drawing into view.
 - Use the rainbow circle for a custom color. The paint bucket fills enclosed regions. The dotted background is a drawing guide.
 - Copy an image or screenshot and press **Ctrl+V** or **⌘V** on the canvas. You can also use the clipboard button below the image button. On iPad or when direct clipboard access is unavailable, touch and hold inside the box and choose **Paste**. Copy the picture itself using **Copy Image**. Web links alone are ignored.
@@ -105,9 +106,33 @@ Each browser tab keeps up to 20 recent images (32 MiB) across all its canvases. 
 | B, M, E, F, I | Brush, chisel marker, eraser, fill, color picker |
 | L, R, O | Line, rectangle, ellipse |
 | H, 0 | Pan tool, fit drawing |
+| A, S | Select and move objects, select an area |
+| Ctrl+G, Ctrl+Shift+G | Group, ungroup (use ⌘ on Apple devices) |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+S | Export PNG |
 | Ctrl+V or ⌘V | Paste image |
+
+## Undo with Apple Pencil Pro
+
+Safari doesn't send the barrel squeeze directly to the canvas. Set up an [iPad shortcut](https://support.apple.com/guide/shortcuts/run-shortcuts-with-apple-pencil-pro-apdbe445a3a2/ios) once for the browser or Home Screen app you draw in.
+
+1. On the approved iPad, tap the online count to open **Participants**. Expand **Apple Pencil Pro · Squeeze to undo** and tap **Copy shortcut URL**. If the address stays visible, copy it manually.
+2. In Shortcuts, create **DuoPaint Undo**. Add **Get Contents of URL**, paste the private URL, expand the action and set **Method** to **POST**. Leave the request body empty.
+3. Go to **Settings → Apple Pencil → Squeeze → Shortcut** and choose **DuoPaint Undo**. Return to DuoPaint, draw a stroke and squeeze. Allow the local connection if prompted.
+
+One squeeze undoes your last edit on the visible canvas. It cancels an unfinished stroke or an unplaced image first. **Redo** restores a completed edit. Keep only one DuoPaint window visible on that iPad. The shortcut cannot edit a closed or hidden board. Pencil double-tap is a separate gesture.
+
+Keep the URL private. **Disable** revokes it. Copy a new URL into Shortcuts after disabling, getting a new device approval or changing the host address.
+
+## Move and group objects
+
+Choose the **arrow** in the left toolbar or press **A**. Tap a stroke, shape, fill or placed image to select it. Drag it to move it. You can move artwork drawn by other participants too.
+
+- Drag from empty space to enclose several whole objects. For separate objects, tap **Multi** and tap each one to add or remove it, or hold Shift while clicking.
+- Tap **Group** to keep the selection together. Drag any member to move the group. Tap **Ungroup** to select the pieces separately again. Tap empty space, **×** or Escape to deselect.
+- Others see the move when you release. Each move, group or ungroup is one edit in your undo history. Groups stay together across reloads.
+
+An imported image is one object. Eraser marks and rectangular erasures stay where they were applied. To copy a portion of the visible result, use **Select area**.
 
 ## Select part of a drawing
 

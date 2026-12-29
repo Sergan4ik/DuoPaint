@@ -26,6 +26,17 @@ header {left:var(--edge-left);right:calc(var(--edge-right) + var(--dock) + 10px)
 #extraTools button,#moreTools {touch-action:manipulation}
 #moreTools.diagonal svg {transform:rotate(-45deg)}
 #selectionActions {z-index:4}
+#objectActions {
+    position:fixed;bottom:var(--bottom);left:50%;transform:translateX(-50%);
+    z-index:3;gap:3px;white-space:nowrap;max-width:calc(100vw - var(--edge-left) - var(--edge-right))
+}
+#objectActions button {width:auto;padding:0 12px;gap:7px;min-height:42px}
+#objectActions svg {width:18px;height:18px}
+#objectCount {font-weight:600;font-size:13px;margin:0 6px 0 12px;overflow:hidden;text-overflow:ellipsis}
+.canvasOnly #objectActions {visibility:hidden}
+@media(min-width:761px) and (max-width:1000px) {
+    #objectActions {left:var(--edge-left);transform:none}
+}
 #toast {text-align:center;max-width:calc(100% - 24px);width:max-content}
 @media(min-width:961px) and (max-width:1110px) {
     .brand strong,.brand i {display:none}
@@ -39,7 +50,7 @@ header {left:var(--edge-left);right:calc(var(--edge-right) + var(--dock) + 10px)
     #openImages {--panel-top:calc(var(--top) + 65px);width:56px;height:56px}
 }
 
-/* Phones keep the four frequent tools in reach. More opens beside that rail. */
+/* More opens beside the frequent tools. */
 @media(max-width:760px), (max-width:960px) and (max-height:540px) {
     :root {--gap:8px;--btn:44px;--dock:50px;--row:calc(var(--top) + 58px)}
     header {gap:6px;right:calc(var(--edge-right) + var(--dock) + 7px)}
@@ -75,7 +86,7 @@ header {left:var(--edge-left);right:calc(var(--edge-right) + var(--dock) + 10px)
     #toast {top:calc(var(--row) + 56px);font-size:13px}
     #tools {
         --btn:44px;display:flex;flex-direction:column;gap:0;z-index:3;max-height:none;overflow:visible;
-        top:clamp(calc(var(--row) + 58px),calc(50% - 113px),calc(100% - var(--bottom) - 292px));transform:none
+        top:clamp(calc(var(--row) + 58px),calc(50% - 135px),calc(100% - var(--bottom) - 336px));transform:none
     }
     #moreTools {display:inline-flex;position:relative}
     #moreTools.active:after {content:"";position:absolute;right:6px;bottom:6px;border:3px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor}
@@ -133,6 +144,10 @@ header {left:var(--edge-left);right:calc(var(--edge-right) + var(--dock) + 10px)
     #selectionActions i {display:none}
     #selectionActions button {height:44px;min-width:44px;padding:0 9px;font-size:13px}
     #selectionActions #dismissArea {width:44px}
+    #objectActions {width:calc(100vw - var(--edge-left) - var(--edge-right));padding:3px;gap:0}
+    #objectActions i {display:none}
+    #objectActions button {min-width:44px;height:44px;padding:0 9px;font-size:13px;gap:5px}
+    #objectCount {flex:1;white-space:normal;margin:0 6px;font-size:12px}
     body:has(#marquee:not([hidden])) .palette {visibility:hidden}
     body:has(#marquee.placing:not([hidden])) #tools {
         opacity:0;translate:-36px 0;visibility:hidden;pointer-events:none;
@@ -154,8 +169,8 @@ header {left:var(--edge-left);right:calc(var(--edge-right) + var(--dock) + 10px)
 @media(min-width:500px) and (max-width:960px) and (max-height:540px) {
     header .tabbar {position:static;flex:1;max-width:none;width:auto}
     #tools {
-        --btn:clamp(34px,calc((100dvh - var(--top) - var(--bottom) - 120px)/5),44px);
-        top:calc((100% + var(--top) - var(--bottom) - var(--btn) * 5 - 6px)/2)
+        --btn:clamp(30px,calc((100dvh - var(--top) - var(--bottom) - 120px)/6),44px);
+        top:calc((100% + var(--top) - var(--bottom) - var(--btn) * 6 - 6px)/2)
     }
     .palette {right:calc(var(--edge-right) + 241px);max-width:610px}
     .zoom {bottom:var(--bottom)}
@@ -163,12 +178,16 @@ header {left:var(--edge-left);right:calc(var(--edge-right) + var(--dock) + 10px)
     #openImages,#imagePanel {--panel-base:calc(var(--bottom) + 60px)}
     #following {top:var(--row);right:calc(var(--edge-right) + 58px)}
     #selectionActions {left:var(--edge-left)!important;transform:none}
+    #objectActions {left:var(--edge-left);transform:none;width:calc(100vw - var(--edge-left) - var(--edge-right) - 242px)}
     #selectionActions button:not(#dismissArea) svg {display:none}
     #selectionActions button {padding:0 6px}
     #toast {top:var(--row)}
 }
 @media(max-height:365px) and (min-width:500px) {
     #extraTools button {height:56px}
+}
+@media(max-width:370px), (min-width:500px) and (max-width:620px) and (max-height:540px) {
+    #objectActions button:not(#clearObjects) svg {display:none}
 }
 @media(max-height:540px) and (min-width:500px) and (max-width:650px) {
     header .brand .logo {display:none}

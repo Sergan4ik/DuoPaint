@@ -56,6 +56,7 @@ function toast(message) {
 }
 let socket,ready=false,firstLoad=true,key,link,people=[],retry;
 const ops=[], previews=new Map(), cursors=new Map(), images=new Map();
+let visibleCache=null;
 let canvasID=null, peerID, tabs=[], switching=false;
 const views=new Map();
 const tabDialog=$('tabDialog');
@@ -151,6 +152,7 @@ $('tabs').onwheel=e=>{
 };
 function changeCanvas(id) {
     marquee.clear();
+    objects.clear();
     if (canvasID) views.set(canvasID,{cx,cy,zoom});
     if (canvasID && currentTab()?.archived) toast('Canvas archived · switched to another tab');
     ready=false;
@@ -158,6 +160,7 @@ function changeCanvas(id) {
     $('nib').hidden=true;
     tabDialog.close(); dialog.close(); pasteDialog.close();
     ops.length=0; images.clear(); previews.clear(); cursors.clear(); pending.clear();
+    visibleCache=null;
     $('undo').disabled=$('redo').disabled=true;
     canvasID=sessionStorage.canvasID=id;
     firstLoad=!views.has(id);
@@ -192,7 +195,7 @@ function setFocusMode(hide) {
         $('invite').hidden=true;
     }
     document.body.classList.toggle('canvasOnly',hide);
-    for (const el of document.querySelectorAll('header,nav,.palette,.zoom,#openImages,#imagePanel'))
+    for (const el of document.querySelectorAll('header,nav,.palette,.zoom,#openImages,#imagePanel,#objectActions'))
         el.inert=hide;
     focusButton.setAttribute('aria-pressed',String(hide));
     focusButton.title=hide?'Show controls (V)':'Hide controls (V)';
@@ -255,7 +258,7 @@ function connect() {
     clearTimeout(retry);
     const ws=socket=new WebSocket('ws://'+location.host+'/live',host?'paint-'+key:'paint-request');
     ws.onopen=()=>{
-        ws.send(JSON.stringify({type:'join',owner,device,tabs:true,view:true,selection:true,canvas:sessionStorage.canvasID,
+        ws.send(JSON.stringify({type:'join',owner,device,tabs:true,view:true,selection:true,objects:true,canvas:sessionStorage.canvasID,
             theme:host ? hostTheme : undefined,pass:host ? undefined : localStorage.duoPass}));
         if (host && pendingTheme) {
             ws.send(JSON.stringify({type:'theme',value:pendingTheme}));
@@ -281,9 +284,48 @@ function connect() {
 }
 document.addEventListener('visibilitychange',()=>{
     if (document.visibilityState==='visible' && !denied && socket?.readyState>1) connect();
+    syncPencil();
 });
+// Use a separate revocable URL, never the device's approval credential.
+function syncPencil() {
+    if (!ipad || host) return;
+    const id=localStorage.getItem('pencilUndo');
+    $('pencilSetup').hidden=false;
+    $('disablePencil').hidden=!id;
+    $('pencilURL').hidden=true;
+    $('pencilURL').value='';
+    send({type:'pencil',id:document.hidden ? null : id});
+}
+window.addEventListener('storage',e=>{
+    if (e.key==='pencilUndo' || e.key===null) syncPencil();
+});
+$('disablePencil').onclick=()=>{
+    localStorage.removeItem('pencilUndo');
+    syncPencil();
+    toast('Pencil shortcut disabled');
+};
+$('copyPencil').onclick=()=>{
+    if (!localStorage.pencilUndo) localStorage.pencilUndo=uid();
+    syncPencil();
+    // LAN HTTP usually lacks navigator.clipboard. Keep the URL selectable
+    // for manual copying when Safari also refuses the legacy copy command.
+    const input=$('pencilURL');
+    input.value=location.origin+'/pencil/undo/'+localStorage.pencilUndo;
+    input.hidden=false;
+    input.focus();
+    input.select();
+    input.setSelectionRange(0,input.value.length);
+    let copied=false;
+    try { copied=document.execCommand('copy'); } catch { /* Leave the URL selected. */ }
+    if (copied) {
+        input.value='';
+        input.hidden=true;
+        toast('Shortcut URL copied');
+    } else toast('Touch and hold the URL to copy it');
+};
 function load(op) {
     ops.push(op);
+    visibleCache=null;
     if (op.tool==='image') {
         const img=new Image();
         images.set(op.id,img);
@@ -296,6 +338,15 @@ function load(op) {
 function receive(m) {
     participation.receive(m);
     switch(m.type) {
+        case 'approved':
+            localStorage.removeItem('pencilUndo');
+            break;
+        case 'pencilUndo':
+            if (!localStorage.pencilUndo || document.hidden || !ready || switching || m.canvas!==canvasID ||
+                dialog.open || tabDialog.open || pasteDialog.open) break;
+            if (active) cancelDraft();
+            else undo();
+            break;
         case 'theme':
             hostTheme=m.value;
             if (host || matchHost.checked) displayTheme(m.value);
@@ -313,6 +364,7 @@ function receive(m) {
             if (m.peer===following) { leaderView=m; frame(); }
             break;
         case 'denied':
+            localStorage.removeItem('pencilUndo');
             marquee.forget();
             imageHistory.clear();
             following=leaderView=sentView=null;
@@ -332,6 +384,7 @@ function receive(m) {
         case 'load': load(m.op); break;
         case 'ready': {
             ready=true; switching=false;
+            syncPencil();
             imageHistory.connect();
             $('addTab').disabled=$('manageTabs').disabled=false;
             if (!following && firstLoad && ops.length) {
@@ -365,16 +418,25 @@ function receive(m) {
             if (m.op.tool==='clear') marquee.clear();
             previews.delete(m.peer); pending.delete(m.op.id);
             load(m.op);
-            if (!dirty && m.op.tool!=='clear') draw(base,m.op);
-            frame(m.op.tool==='clear'); break;
+            if (m.op.tool==='clear' || m.op.targets) {
+                objects.sync(m.op);
+                frame(true);
+            } else {
+                if (!dirty) draw(base,m.op);
+                frame();
+            }
+            break;
         case 'toggle': {
             const op=ops.find(o=>o.id===m.id);
             if (op) op.hidden=m.hidden;
+            visibleCache=null;
+            objects.sync();
             frame(true); break;
         }
         case 'error':
         case 'tabError':
             switching=false;
+            objects.cancel();
             if (m.type==='error') pending.clear();
             if (tabDialog.open) {
                 $('tabError').textContent=m.message;
@@ -405,7 +467,8 @@ function append(op,points) {
     else op.points[1]=points.at(-1);
 }
 function draw(c,op) { drawOperation(c,op,images); }
-function visible() { return visibleOperations(ops); }
+// Reuse transformed points while panning, zooming and probing a selection.
+function visible() { return visibleCache ??= visibleOperations(ops); }
 function transform(c) {
     c.setTransform(dpr*zoom,0,0,dpr*zoom,dpr*(innerWidth/2-cx*zoom),dpr*(innerHeight/2-cy*zoom));
 }
@@ -447,7 +510,7 @@ function render() {
     if (dirty) {
         base.resetTransform(); base.clearRect(0,0,cache.width,cache.height);
         transform(base);
-        for (const op of visible()) draw(base,op);
+        for (const op of visible()) if (!objects.lifted(op.id)) draw(base,op);
         dirty=false;
         let spacing=24*zoom;
         while (spacing<16) spacing*=2;
@@ -462,6 +525,7 @@ function render() {
     for (const op of previews.values()) draw(ctx,op);
     for (const op of pending.values()) draw(ctx,op);
     if (draft) draw(ctx,draft);
+    if (tool==='objects') objects.render(ctx);
     marquee.render(ctx);
     $('peers').replaceChildren();
     for (const [id,c] of cursors) {
@@ -556,6 +620,10 @@ function updateSize() {
 }
 size.oninput=()=>{ sizes[sizes[tool]?tool:'brush']=+size.value; updateSize(); };
 function select(next) {
+    if (tool==='objects' && next!==tool) {
+        if (active?.action==='objects') cancelDraft();
+        objects.clear();
+    }
     if (tool==='select' && next!==tool) {
         if (marquee.isFloating()) return toast('Choose Place to keep the image or × to cancel');
         if (active?.action==='select') cancelDraft();
@@ -563,6 +631,8 @@ function select(next) {
     }
     $('nib').hidden=true;
     tool=next;
+    $('objectActions').hidden=tool!=='objects';
+    document.querySelector('.palette').hidden=tool==='objects';
     for (const btn of document.querySelectorAll('[data-tool]')) {
         const active=btn.dataset.tool===tool;
         btn.classList.toggle('active',active);
@@ -574,7 +644,7 @@ function select(next) {
     more.title=secondary?'More tools · '+secondary.textContent:'More tools';
     more.setAttribute('aria-label',more.title);
     more.classList.toggle('diagonal',tool==='line');
-    paper.style.cursor=tool==='pan' || space ? 'grab':marquee.isFloating()?'move':'crosshair';
+    paper.style.cursor=tool==='pan' || space ? 'grab':marquee.isFloating()?'move':tool==='objects'?'default':'crosshair';
     size.value=sizes[tool]||sizes.brush;
     updateShapeOptions();
     updateSize();
@@ -809,7 +879,11 @@ $('export').onclick=()=>{
         setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     });
 };
-$('undo').onclick=()=>marquee.isFloating()?marquee.clear():send({type:'undo'});
+function undo() {
+    if (marquee.isFloating()) marquee.clear();
+    else send({type:'undo'});
+}
+$('undo').onclick=undo;
 $('redo').onclick=()=>send({type:'redo'});
 const dialog=$('clearDialog');
 $('clear').onclick=()=>{ if (visible().length) dialog.showModal(); };
@@ -866,6 +940,7 @@ function point(e,action,previous) {
 }
 function cancelDraft() {
     if (active?.action==='select') marquee.cancelDrag();
+    if (active?.action==='objects') objects.cancel();
     if (draft) send({type:'cancel'});
     draft=null; active=null; queue=[]; frame();
 }
@@ -931,6 +1006,7 @@ paper.onpointerdown=beginPointer;
 function beginMark(e,kind) {
     const p=point(e,kind);
     active={id:e.pointerId,kind:e.pointerType,action:kind,p};
+    if (kind==='objects') return objects.start(p,e);
     if (kind==='select') return marquee.start(p,e.pointerType);
     if (kind==='pick' || kind==='fill') return;
     draft={id:uid(),tool:kind==='chisel'?'brush':kind,color,size:sizes[kind],points:[p]};
@@ -992,6 +1068,7 @@ paper.onpointermove=e=>{
     if (performance.now()-lastCursor>32 && (e.pointerType!=='touch' || touches.has(e.pointerId))) {
         send({type:'cursor',p:point(e),color}); lastCursor=performance.now();
     }
+    if (active?.id===e.pointerId && active.action==='objects') return objects.move(point(e));
     if (active?.id===e.pointerId && active.action==='select') return marquee.move(point(e));
     if (active?.id===e.pointerId && draft) {
         const events=e.getCoalescedEvents?.();
@@ -1006,7 +1083,8 @@ function finish(e) {
     if (moving?.id===e.pointerId) { moving=null; select(tool); }
     if (active?.id!==e.pointerId) return;
     if (e.type!=='pointerup') return cancelDraft();
-    if (active.action==='select') marquee.finish(point(e));
+    if (active.action==='objects') objects.finish(point(e));
+    else if (active.action==='select') marquee.finish(point(e));
     else if (active.action==='pick') {
         const rgba=base.getImageData(e.clientX*dpr,e.clientY*dpr,1,1).data;
         choose(rgba[3]?'#'+Array.from(rgba.slice(0,3),n=>n.toString(16).padStart(2,'0')).join(''):'#ffffff');
@@ -1028,7 +1106,12 @@ window.onkeydown=e=>{
     if (k==='escape' && document.body.classList.contains('canvasOnly')) {setFocusMode(false);return;}
     if (k==='v' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {focusButton.click();return;}
     if (k===' ' && e.target.closest?.('button:focus-visible')) return;
-    if (k==='escape') { stopFollowing(); cancelDraft(); marquee.clear(); $('invite').hidden=true; }
+    if (k==='escape') { stopFollowing(); cancelDraft(); marquee.clear(); objects.clear(); $('invite').hidden=true; }
+    if (tool==='objects' && (e.ctrlKey || e.metaKey) && k==='g') {
+        e.preventDefault();
+        if (!e.repeat) $(e.shiftKey?'ungroupObjects':'groupObjects').click();
+        return;
+    }
     if (marquee.shortcut(e,k)) { e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey) {
         if (mac && ['=','+','-','0'].includes(k)) {
@@ -1045,7 +1128,7 @@ window.onkeydown=e=>{
     if (k===' ') { e.preventDefault(); space=true; paper.style.cursor='grab'; }
     if (k==='0') $('fit').click();
     if (k==='n' && !e.repeat) $('theme').click();
-    const next={b:'brush',m:'chisel',s:'select',e:'eraser',i:'pick',f:'fill',r:'rect',o:'ellipse',h:'pan',l:'line'}[k];
+    const next={b:'brush',m:'chisel',s:'select',a:'objects',e:'eraser',i:'pick',f:'fill',r:'rect',o:'ellipse',h:'pan',l:'line'}[k];
     if (next) select(next);
 };
 window.onkeyup=e=>{ if (e.key===' ') { space=false; select(tool); } };

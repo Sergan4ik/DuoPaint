@@ -71,9 +71,34 @@ function drawOperation(c,op,images) {
     if (op.outline!==false) c.stroke();
     c.restore();
 }
+function isComponent(op) {
+    return op.tool==='image' || (op.points && op.tool!=='eraser');
+}
+// Object edits reference the original marks. Replay relative moves and the
+// latest group membership so undo by one peer preserves another peer's edits.
 function visibleOperations(ops) {
     const start=ops.findLastIndex(o=>o.tool==='clear' && !o.hidden);
-    return ops.slice(start+1).filter(o=>!o.hidden && o.tool!=='clear');
+    const marks=[], changes=new Map();
+    for (let i=start+1;i<ops.length;i++) {
+        const op=ops[i];
+        if (op.hidden || op.tool==='clear') continue;
+        if (!op.targets) { marks.push(op); continue; }
+        for (const id of op.targets) {
+            let change=changes.get(id);
+            if (!change) changes.set(id,change={dx:0,dy:0});
+            if (op.tool==='move') { change.dx+=op.dx; change.dy+=op.dy; }
+            else change.group=op.tool==='group'?op.id:undefined;
+        }
+    }
+    if (!changes.size) return marks;
+    return marks.map(op=>{
+        const change=changes.get(op.id);
+        if (!change) return op;
+        const {dx,dy,group}=change;
+        if (!dx && !dy) return {...op,group};
+        if (op.tool==='image') return {...op,group,x:op.x+dx,y:op.y+dy};
+        return {...op,group,points:op.points.map(([x,y,...pose])=>[x+dx,y+dy,...pose])};
+    });
 }
 function bounds(list) {
     let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
@@ -86,4 +111,4 @@ function bounds(list) {
     return l===Infinity ? {x:0,y:0,w:1,h:1} : {x:l,y:t,w:r-l,h:b-t};
 }
 
-if (typeof module!=='undefined') module.exports={drawOperation,visibleOperations,bounds};
+if (typeof module!=='undefined') module.exports={drawOperation,visibleOperations,bounds,isComponent};

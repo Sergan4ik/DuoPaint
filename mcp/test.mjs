@@ -68,6 +68,12 @@ try {
     ctx.drawImage(png,0,0);
     assert.deepEqual([...ctx.getImageData(50*s,50*s,1,1).data],[0,204,68,255]);
     assert(ctx.getImageData(120*s,20*s,140*s,50*s).data.some(b=>b<100));
+    await page.evaluate(()=>send({type:'move',id:uid(),targets:[visible()[1].id],dx:80,dy:0}));
+    await page.waitForFunction(()=>visible()[1].points[0][0]===100);
+    const moved=await call('get_canvas',{canvasId,region:{x:0,y:0,width:400,height:120}});
+    ctx.drawImage(await loadImage(Buffer.from(moved.content[1].data,'base64')),0,0);
+    assert.deepEqual([...ctx.getImageData(110*s,50*s,1,1).data],[0,204,68,255]);
+    assert.deepEqual([...ctx.getImageData(50*s,50*s,1,1).data],[255,255,255,255]);
     assert.equal((await ok('change_history',{canvasId,action:'undo',count:10})).changed,5);
     await page.waitForFunction(()=>visible().length===1);
     assert(await page.evaluate(()=>visible()[0].owner===owner));

@@ -80,7 +80,7 @@ def build():
         for name in ['launch.js', 'storage.js', 'server.js', 'admission.js', 'icons.json',
                      'capture.js', 'clipboard-mac.js', 'public/history.js', 'public/history.css', 'public/workspace.css',
                      'public/index.html', 'public/app.js', 'public/renderer.js', 'public/selection.js', 'public/style.css',
-                     'public/participants.js', 'public/participants.css']:
+                     'public/objects.js', 'public/participants.js', 'public/participants.css']:
             put(bundle, 'app/' + name, (ROOT / name).read_bytes())
         dependencies(bundle)
         for arch in RUNTIMES:

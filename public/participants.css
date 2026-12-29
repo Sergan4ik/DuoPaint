@@ -11,6 +11,12 @@ button#showPeople{gap:7px;padding:0 6px 0 0}
 #participants p{font-size:12px;margin:10px 0 0}
 #themePreference{display:flex;align-items:center;gap:10px;margin-top:8px;padding:15px 0 2px;border-top:1px solid var(--divider,#e1e6ed);font-weight:600;cursor:pointer}
 #matchHost{margin:0;width:19px;height:19px;accent-color:var(--blue);cursor:pointer}
+#pencilSetup{margin-top:12px;border-top:1px solid var(--divider,#e1e6ed)}
+#pencilSetup summary{padding:14px 0 2px;font-weight:600;cursor:pointer}
+#pencilSetup p{line-height:1.5}
+#pencilSetup div{display:flex;gap:6px;margin-top:12px}
+#pencilSetup button{width:auto;padding:0 12px}
+#pencilURL{width:100%;margin-top:8px;font-size:16px;user-select:text;-webkit-user-select:text}
 .member{display:flex;align-items:center;gap:4px;padding:7px 0;min-height:51px}
 .member>div{flex:1;min-width:0}
 .member small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
